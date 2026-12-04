@@ -11,13 +11,22 @@
 
 <br/>
 
-<p align="center">
-  <img src="screenshots/01-home.jpg" alt="Home Screen" width="170" />
-  <img src="screenshots/02-drawer.jpg" alt="Navigation Drawer" width="170" />
-  <img src="screenshots/03-model-picker.jpg" alt="Model Picker & Quota" width="170" />
-  <img src="screenshots/04-chat-swarm.jpg" alt="Active Chat & Swarm" width="170" />
-  <img src="screenshots/05-swarm-roster.jpg" alt="Swarm Roster" width="170" />
-</p>
+<table>
+  <tr>
+    <td align="center"><img src="screenshots/01-home.jpg" alt="Home Screen" width="160" /></td>
+    <td align="center"><img src="screenshots/02-drawer.jpg" alt="Navigation Drawer" width="160" /></td>
+    <td align="center"><img src="screenshots/03-model-picker.jpg" alt="Model Picker & Quota" width="160" /></td>
+    <td align="center"><img src="screenshots/04-chat-swarm.jpg" alt="Active Chat & Swarm" width="160" /></td>
+    <td align="center"><img src="screenshots/05-swarm-roster.jpg" alt="Swarm Roster" width="160" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Home</b></sub></td>
+    <td align="center"><sub><b>Navigation</b></sub></td>
+    <td align="center"><sub><b>Model &amp; Quota</b></sub></td>
+    <td align="center"><sub><b>Agent Chat</b></sub></td>
+    <td align="center"><sub><b>Swarm Roster</b></sub></td>
+  </tr>
+</table>
 
 </div>
 
