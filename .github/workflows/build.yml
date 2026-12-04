@@ -1,4 +1,4 @@
-name: Build AgyO APK
+name: Build Android WorkSpace APK
 
 on:
   push:
@@ -131,7 +131,7 @@ jobs:
             exit 1
           fi
 
-          RELEASE_APK="app/build/outputs/apk/release/AgyO-${TAG_NAME}.apk"
+          RELEASE_APK="app/build/outputs/apk/release/Android-WorkSpace-${TAG_NAME}.apk"
           cp -f "$APK_FILE" "$RELEASE_APK"
           echo "Found Release APK: $RELEASE_APK ($(du -h "$RELEASE_APK" | cut -f1))"
 
@@ -142,8 +142,8 @@ jobs:
           else
             echo "Creating new release $TAG_NAME..."
             gh release create "$TAG_NAME" "$RELEASE_APK" \
-              --title "AgyO ${TAG_NAME} (Thin-APK)" \
-              --notes "Lightweight AgyO Android Thin-APK ${TAG_NAME}; sideloads and verifies the official Google Antigravity CLI (android_arm64) during Setup."
+              --title "Android WorkSpace ${TAG_NAME} (Thin-APK)" \
+              --notes "Lightweight Android WorkSpace Thin-APK ${TAG_NAME}; sideloads and verifies the official Google Antigravity CLI (android_arm64) during Setup."
           fi
 
       - name: Upload Release Build Artifact
