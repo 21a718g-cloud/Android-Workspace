@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.AgyConsole" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F9F9FF</item>
+    </style>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Scoped paths strictly for user workspaces, cache, and public documents (AUD-006) -->
+    <!-- Never expose root filesDir (which contains .gemini credentials, shared_prefs, and runtime binaries) -->
+    <files-path name="workspaces" path="workspaces" />
+    <files-path name="home_workspaces" path="home/workspaces" />
+    <files-path name="home_workspace" path="home/workspace" />
+    <cache-path name="internal_cache" path="shared" />
+    <external-files-path name="external_files" path="." />
+    <external-cache-path name="external_cache" path="." />
+    <external-path name="external_storage" path="." />
+</paths>
