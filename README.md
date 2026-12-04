@@ -11,7 +11,13 @@
 
 <br/>
 
-<img src="pixlr.jpg" alt="Android WorkSpace Screenshot" width="320" />
+<p align="center">
+  <img src="screenshots/01-home.jpg" alt="Home Screen" width="170" />
+  <img src="screenshots/02-drawer.jpg" alt="Navigation Drawer" width="170" />
+  <img src="screenshots/03-model-picker.jpg" alt="Model Picker & Quota" width="170" />
+  <img src="screenshots/04-chat-swarm.jpg" alt="Active Chat & Swarm" width="170" />
+  <img src="screenshots/05-swarm-roster.jpg" alt="Swarm Roster" width="170" />
+</p>
 
 </div>
 
