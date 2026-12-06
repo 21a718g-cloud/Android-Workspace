@@ -192,98 +192,7 @@ class ConversationManager(private val context: Context) {
     suspend fun loadConversationMessages(conversationId: String): List<ChatMessage> = withContext(Dispatchers.IO) {
         val dir = resolveConversationDir(conversationId) ?: return@withContext emptyList()
         val transcriptFile = resolveTranscriptFile(dir) ?: return@withContext emptyList()
-
-        if (transcriptFile.length() == 0L) {
-            return@withContext emptyList()
-        }
-
-        val messages = mutableListOf<ChatMessage>()
-
-        try {
-            transcriptFile.bufferedReader().useLines { lines ->
-                for (line in lines) {
-                    if (line.isBlank()) continue
-                    try {
-                        val obj = JSONObject(line)
-                        val type = obj.optString("type")
-                        val content = obj.optString("content")
-                        val stepIndex = obj.optInt("step_index", messages.size)
-
-                        when (type) {
-                            "USER_INPUT" -> {
-                                val cleanPrompt = cleanUserPrompt(content)
-                                if (cleanPrompt.isNotBlank()) {
-                                    messages.add(
-                                        ChatMessage.User(
-                                            id = "user-$stepIndex",
-                                            content = cleanPrompt
-                                        )
-                                    )
-                                }
-                            }
-                            "PLANNER_RESPONSE" -> {
-                                val toolCalls = obj.optJSONArray("tool_calls")
-                                if (toolCalls != null && toolCalls.length() > 0) {
-                                    for (t in 0 until toolCalls.length()) {
-                                        val toolObj = toolCalls.optJSONObject(t) ?: continue
-                                        val toolName = toolObj.optString("name", "tool")
-                                        val args = toolObj.optJSONObject("args")?.toString(2) ?: ""
-                                        messages.add(
-                                            ChatMessage.Tool(
-                                                id = "tool-$stepIndex-$t",
-                                                toolCall = ToolCall(
-                                                    stepIndex = stepIndex,
-                                                    toolName = toolName,
-                                                    parametersJson = args,
-                                                    output = "",
-                                                    isExecuting = false,
-                                                    durationSeconds = 0.0,
-                                                    isError = false
-                                                )
-                                            )
-                                        )
-                                    }
-                                }
-                                if (content.isNotBlank()) {
-                                    val trimmedContent = content.trim()
-                                    val lastMsg = messages.lastOrNull()
-
-                                    if (lastMsg is ChatMessage.Agent) {
-                                        val lastContent = lastMsg.content.trim()
-                                        if (trimmedContent == lastContent || lastContent.contains(trimmedContent)) {
-                                            // Already captured by previous agent message or superset
-                                            continue
-                                        } else if (trimmedContent.contains(lastContent)) {
-                                            // New step is a superset / final consolidated response
-                                            // Update the previous agent message rather than spawning a duplicate
-                                            val lastIdx = messages.size - 1
-                                            messages[lastIdx] = ChatMessage.Agent(
-                                                id = lastMsg.id,
-                                                content = trimmedContent,
-                                                isStreaming = false
-                                            )
-                                            continue
-                                        }
-                                    }
-
-                                    messages.add(
-                                        ChatMessage.Agent(
-                                            id = "agent-$stepIndex",
-                                            content = trimmedContent,
-                                            isStreaming = false
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                    } catch (_: Exception) {
-                        continue
-                    }
-                }
-            }
-        } catch (_: Exception) {}
-
-        messages
+        parseTranscriptMessages(transcriptFile)
     }
 
     /**
@@ -305,6 +214,110 @@ class ConversationManager(private val context: Context) {
     }
 
     companion object {
+        internal fun parseTranscriptMessages(transcriptFile: File): List<ChatMessage> {
+            if (!transcriptFile.exists() || transcriptFile.length() == 0L) {
+                return emptyList()
+            }
+
+            val messages = mutableListOf<ChatMessage>()
+            val usedIds = HashSet<String>()
+
+            fun allocateUniqueId(baseId: String): String {
+                if (usedIds.add(baseId)) return baseId
+                var suffix = 2
+                while (true) {
+                    val candidate = "$baseId-$suffix"
+                    if (usedIds.add(candidate)) return candidate
+                    suffix++
+                }
+            }
+
+            try {
+                transcriptFile.bufferedReader().useLines { lines ->
+                    for (line in lines) {
+                        if (line.isBlank()) continue
+                        try {
+                            val obj = JSONObject(line)
+                            val type = obj.optString("type")
+                            val content = obj.optString("content")
+                            val stepIndex = obj.optInt("step_index", messages.size)
+
+                            when (type) {
+                                "USER_INPUT" -> {
+                                    val cleanPrompt = cleanUserPrompt(content)
+                                    if (cleanPrompt.isNotBlank()) {
+                                        messages.add(
+                                            ChatMessage.User(
+                                                id = allocateUniqueId("user-$stepIndex"),
+                                                content = cleanPrompt
+                                            )
+                                        )
+                                    }
+                                }
+                                "PLANNER_RESPONSE" -> {
+                                    val toolCalls = obj.optJSONArray("tool_calls")
+                                    if (toolCalls != null && toolCalls.length() > 0) {
+                                        for (t in 0 until toolCalls.length()) {
+                                            val toolObj = toolCalls.optJSONObject(t) ?: continue
+                                            val toolName = toolObj.optString("name", "tool")
+                                            val args = toolObj.optJSONObject("args")?.toString(2) ?: ""
+                                            messages.add(
+                                                ChatMessage.Tool(
+                                                    id = allocateUniqueId("tool-$stepIndex-$t"),
+                                                    toolCall = ToolCall(
+                                                        stepIndex = stepIndex,
+                                                        toolName = toolName,
+                                                        parametersJson = args,
+                                                        output = "",
+                                                        isExecuting = false,
+                                                        durationSeconds = 0.0,
+                                                        isError = false
+                                                    )
+                                                )
+                                            )
+                                        }
+                                    }
+                                    if (content.isNotBlank()) {
+                                        val trimmedContent = content.trim()
+                                        val lastMsg = messages.lastOrNull()
+
+                                        if (lastMsg is ChatMessage.Agent) {
+                                            val lastContent = lastMsg.content.trim()
+                                            if (trimmedContent == lastContent || lastContent.contains(trimmedContent)) {
+                                                // Already captured by previous agent message or superset
+                                                continue
+                                            } else if (trimmedContent.contains(lastContent)) {
+                                                // New step is a superset / final consolidated response
+                                                // Update the previous agent message rather than spawning a duplicate
+                                                val lastIdx = messages.size - 1
+                                                messages[lastIdx] = ChatMessage.Agent(
+                                                    id = lastMsg.id,
+                                                    content = trimmedContent,
+                                                    isStreaming = false
+                                                )
+                                                continue
+                                            }
+                                        }
+
+                                        messages.add(
+                                            ChatMessage.Agent(
+                                                id = allocateUniqueId("agent-$stepIndex"),
+                                                content = trimmedContent,
+                                                isStreaming = false
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        } catch (_: Exception) {
+                            continue
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+
+            return messages
+        }
         private val USER_REQUEST_REGEX = Regex("(?s)<USER_REQUEST>(.*?)</USER_REQUEST>", RegexOption.IGNORE_CASE)
         private val ADDITIONAL_METADATA_REGEX = Regex("(?s)<ADDITIONAL_METADATA>.*?(?:</ADDITIONAL_METADATA>|ADDITIONAL_METADATA>|$)", RegexOption.IGNORE_CASE)
         private val USER_SETTINGS_CHANGE_REGEX = Regex("(?s)<USER_SETTINGS_CHANGE>.*?(?:</USER_SETTINGS_CHANGE>|USER_SETTINGS_CHANGE>|$)", RegexOption.IGNORE_CASE)

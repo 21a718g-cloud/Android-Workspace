@@ -141,34 +141,11 @@ fun MessageBubble(
         is ChatMessage.User -> {
             // Parse voice notes and images out of content (AUD-017)
             val parsed = remember(message.content) { parseUserMessage(message.content) }
-            val reducedMotion = LocalReducedMotion.current
-            val quickBounceSpec = AgyMotion.quickBounce()
-            var hasAnimated by rememberSaveable(message.id) { mutableStateOf(reducedMotion) }
-            val enterProgress = remember(message.id) { Animatable(if (hasAnimated) 1f else 0f) }
-
-            LaunchedEffect(message.id) {
-                if (!hasAnimated) {
-                    enterProgress.animateTo(
-                        targetValue = 1f,
-                        animationSpec = quickBounceSpec
-                    )
-                    hasAnimated = true
-                }
-            }
 
             BoxWithConstraints(
                 modifier = modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp)
-                    .graphicsLayer {
-                        val p = enterProgress.value.coerceIn(0f, 1.05f)
-                        alpha = p.coerceIn(0f, 1f)
-                        translationY = (1f - p) * 28f
-                        val s = 0.94f + 0.06f * p
-                        scaleX = s
-                        scaleY = s
-                        transformOrigin = TransformOrigin(0.95f, 1f)
-                    },
+                    .padding(vertical = 4.dp),
                 contentAlignment = Alignment.CenterEnd
             ) {
                 val maxBubbleWidth = maxWidth * 0.85f
@@ -232,26 +209,10 @@ fun MessageBubble(
         }
 
         is ChatMessage.Agent -> {
-            val reducedMotion = LocalReducedMotion.current
-            val subtleFadeSpec = AgyMotion.subtleFadeSpec()
-            var hasAnimated by rememberSaveable(message.id) { mutableStateOf(reducedMotion) }
-            val enterAlpha = remember(message.id) { Animatable(if (hasAnimated) 1f else 0f) }
-
-            LaunchedEffect(message.id) {
-                if (!hasAnimated) {
-                    enterAlpha.animateTo(
-                        targetValue = 1f,
-                        animationSpec = subtleFadeSpec
-                    )
-                    hasAnimated = true
-                }
-            }
-
             Column(
                 modifier = modifier
                     .fillMaxWidth()
                     .padding(vertical = 6.dp)
-                    .graphicsLayer { alpha = enterAlpha.value }
             ) {
                 // Agent Attribution Badge (Coordinator, Swarm Worker, Subagent)
                 if (!message.agentName.isNullOrBlank()) {

@@ -706,15 +706,20 @@ class DynamicModelRepository private constructor(private val context: Context) {
             if (cacheGeneration.get() != gen) return false
             if (result.exitCode != 0) {
                 val safeStderr = sanitizeErrorText(result.stderr)
-                if (safeStderr.isNotEmpty()) {
-                    Log.w(TAG, "agy /usage exited ${result.exitCode}: $safeStderr")
+                val errMsg = if (safeStderr.isNotEmpty()) {
+                    "agy /usage exited ${result.exitCode}: $safeStderr"
                 } else {
-                    Log.w(TAG, "agy /usage exited ${result.exitCode}")
+                    "agy /usage exited ${result.exitCode}"
                 }
+                Log.w(TAG, errMsg)
+                _lastError.value = errMsg
                 return false
             }
 
-            val quota = parseQuotaOutput(result.stdout) ?: return false
+            val quota = parseQuotaOutput(result.stdout) ?: run {
+                _lastError.value = "Failed to parse quota response from agy /usage"
+                return false
+            }
 
             val updated = synchronized(fileLock) {
                 if (cacheGeneration.get() != gen) {
@@ -723,6 +728,7 @@ class DynamicModelRepository private constructor(private val context: Context) {
                     _quotaInfo.value = quota
                     lastQuotaRefreshMs = System.currentTimeMillis()
                     cacheDirty = true
+                    _lastError.value = null
                     true
                 }
             }
@@ -733,7 +739,9 @@ class DynamicModelRepository private constructor(private val context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to refresh quota from CLI: ${sanitizeErrorText(e.message ?: "Unknown error")}", e)
+            val safeErr = sanitizeErrorText(e.message ?: "Unknown error")
+            Log.e(TAG, "Failed to refresh quota from CLI: $safeErr", e)
+            _lastError.value = safeErr
             false
         }
     }

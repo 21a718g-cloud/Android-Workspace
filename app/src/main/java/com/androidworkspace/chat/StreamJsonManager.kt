@@ -197,6 +197,10 @@ class StreamJsonManager private constructor(
     private val _latestTurnTokenUsage = MutableStateFlow(TokenUsage())
     val latestTurnTokenUsage: StateFlow<TokenUsage> = _latestTurnTokenUsage.asStateFlow()
 
+    private val _turnTokenUsageEvents = MutableSharedFlow<Pair<TokenUsage, String>>(extraBufferCapacity = 16)
+    val turnTokenUsageEvents: SharedFlow<Pair<TokenUsage, String>> = _turnTokenUsageEvents.asSharedFlow()
+    private var lastEmittedTurnUsageKey: String? = null
+
     private val _artifacts = MutableStateFlow<List<ArtifactItem>>(emptyList())
     val artifacts: StateFlow<List<ArtifactItem>> = _artifacts.asStateFlow()
 
@@ -1377,6 +1381,7 @@ class StreamJsonManager private constructor(
                     }
 
                     recalculateSessionTokenUsage()
+                    emitCompletedTurnUsageIfNew()
                     setGeneratingState(false, if (status == "SUCCESS") "Ready" else "Error: $status")
                     _liveVoiceEvents.tryEmit(
                         LiveVoiceStreamEvent.TurnCompleted(
@@ -1567,6 +1572,7 @@ class StreamJsonManager private constructor(
             }
             if (shouldRecalculateUsage) {
                 recalculateSessionTokenUsage()
+                emitCompletedTurnUsageIfNew()
             }
         }
     }
@@ -2672,6 +2678,18 @@ class StreamJsonManager private constructor(
         }
     }
 
+    /**
+     * Suspending variant of [stopSession] for background widget ActionCallbacks so the
+     * process is actually terminated before the broadcast/callback finishes.
+     */
+    suspend fun stopSessionAndAwait() = withContext(Dispatchers.IO) {
+        flushPendingAgentDeltaSync()
+        sessionGeneration.incrementAndGet()
+        sessionMutex.withLock {
+            stopSessionLocked()
+        }
+    }
+
     private fun stopSessionLocked() {
         turnStartNs.set(0L)
         flushPendingAgentDeltaSync()
@@ -2752,6 +2770,20 @@ class StreamJsonManager private constructor(
         _sessionTokenUsage.value = calculated
         _latestTurnTokenUsage.value = latestTurn
         return calculated
+    }
+
+    private fun emitCompletedTurnUsageIfNew() {
+        val latestAgent = _messages.value.lastOrNull {
+            it is ChatMessage.Agent && (it.usage?.totalTokens ?: 0) > 0
+        } as? ChatMessage.Agent ?: return
+        val usage = latestAgent.usage ?: return
+        val key = "${latestAgent.id}:${usage.totalTokens}"
+        if (key != lastEmittedTurnUsageKey) {
+            lastEmittedTurnUsageKey = key
+            val modelName = _activeModel.value?.takeIf { it.isNotBlank() }
+                ?: AppSettings.getInstance(context).selectedModel.value
+            _turnTokenUsageEvents.tryEmit(usage to modelName)
+        }
     }
 
     private fun isProcessAlive(p: Process?): Boolean {

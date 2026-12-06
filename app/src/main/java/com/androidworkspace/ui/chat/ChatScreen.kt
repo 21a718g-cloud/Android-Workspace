@@ -391,6 +391,8 @@ fun ChatScreen(
     val sessionTokenUsage by viewModel.sessionTokenUsage.collectAsState()
     val showContextSheet by viewModel.showContextSheet.collectAsState()
     val showUsageSheet by viewModel.showUsageSheet.collectAsState()
+    val openSwarmSheetEvent by viewModel.openSwarmSheetEvent.collectAsState()
+    val prefillPromptEvent by viewModel.prefillPromptEvent.collectAsState()
     val showDiffSheet by viewModel.showDiffSheet.collectAsState()
     val codeSearchQuery by viewModel.codeSearchQuery.collectAsState()
     val showRenameDialog by viewModel.showRenameDialog.collectAsState()
@@ -432,6 +434,25 @@ fun ChatScreen(
     var isQueueExpanded by rememberSaveable { mutableStateOf(false) }
     var workspaceMentions by remember(activeWorkspace) { mutableStateOf<List<MentionCandidate>>(emptyList()) }
     val composerFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(openSwarmSheetEvent) {
+        if (openSwarmSheetEvent) {
+            showSwarmSheet = true
+            viewModel.consumeOpenSwarmSheet()
+        }
+    }
+
+    LaunchedEffect(prefillPromptEvent) {
+        val pending = prefillPromptEvent
+        if (pending != null) {
+            inputText = TextFieldValue(
+                text = pending,
+                selection = androidx.compose.ui.text.TextRange(pending.length)
+            )
+            viewModel.consumePrefillPrompt()
+            runCatching { composerFocusRequester.requestFocus() }
+        }
+    }
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -475,19 +496,43 @@ fun ChatScreen(
                             mimeType?.contains("gif", ignoreCase = true) == true -> "gif"
                             else -> "jpg"
                         }
-                        val cacheFile = File(context.cacheDir, "attached_img_${System.currentTimeMillis()}.$ext")
-                        val inputStream = context.contentResolver.openInputStream(pickedUri)
-                            ?: throw IllegalStateException("Unable to open image stream")
-                        inputStream.use { input ->
-                            cacheFile.outputStream().use { output ->
-                                input.copyTo(output)
+                        val attachmentsDir = File(context.filesDir, "home/attachments").apply {
+                            if (!exists()) mkdirs()
+                        }
+                        val ts = System.currentTimeMillis()
+                        val attachmentFile = File(attachmentsDir, "attached_img_$ts.$ext")
+                        val tempFile = File(attachmentsDir, "attached_img_$ts.$ext.tmp")
+                        val afd = context.contentResolver.openAssetFileDescriptor(pickedUri, "r")
+                        val expectedLength = afd?.length ?: -1L
+                        val copiedBytes = try {
+                            val inputStream = afd?.createInputStream()
+                                ?: context.contentResolver.openInputStream(pickedUri)
+                                ?: throw IllegalStateException("Unable to open image stream")
+                            inputStream.use { input ->
+                                java.io.FileOutputStream(tempFile).use { fos ->
+                                    val bos = java.io.BufferedOutputStream(fos, 32 * 1024)
+                                    val count = input.copyTo(bos, 32 * 1024)
+                                    bos.flush()
+                                    fos.flush()
+                                    runCatching { fos.fd.sync() }
+                                    count
+                                }
                             }
+                        } catch (e: Exception) {
+                            tempFile.delete()
+                            runCatching { afd?.close() }
+                            throw e
                         }
-                        if (!cacheFile.exists() || cacheFile.length() == 0L) {
-                            cacheFile.delete()
-                            throw IllegalStateException("Copied image file is empty")
+                        runCatching { afd?.close() }
+                        if (!tempFile.exists() || tempFile.length() == 0L || (expectedLength > 0L && copiedBytes < expectedLength)) {
+                            tempFile.delete()
+                            throw IllegalStateException("Copied image file is incomplete (copied=$copiedBytes, expected=$expectedLength)")
                         }
-                        cacheFile.absolutePath
+                        if (!tempFile.renameTo(attachmentFile)) {
+                            tempFile.copyTo(attachmentFile, overwrite = true)
+                            tempFile.delete()
+                        }
+                        attachmentFile.absolutePath
                     }
                     if (token == imageCopyToken) {
                         if (previousUnSent != null && previousUnSent != copiedPath) {
@@ -1318,8 +1363,7 @@ fun ChatScreen(
                             },
                             onDismissBtw = { btwId ->
                                 viewModel.dismissBtw(btwId)
-                            },
-                            modifier = Modifier.animateItem()
+                            }
                         )
                     }
 
@@ -1328,8 +1372,7 @@ fun ChatScreen(
                             ThinkingIndicatorBubble(
                                 modelName = selectedModel,
                                 statusText = statusText,
-                                durationSeconds = thinkingSeconds,
-                                modifier = Modifier.animateItem()
+                                durationSeconds = thinkingSeconds
                             )
                         }
                     }

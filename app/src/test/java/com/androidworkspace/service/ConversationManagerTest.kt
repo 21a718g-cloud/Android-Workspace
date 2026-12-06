@@ -1,5 +1,6 @@
 package com.androidworkspace.service
 
+import com.androidworkspace.model.clusterAdjacentTools
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.File
@@ -208,5 +209,41 @@ class ConversationManagerTest {
         } finally {
             brainDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun testParseTranscriptMessagesAssignsUniqueIdsWhenStepIndexRepeats() {
+        val tempFile = Files.createTempFile("transcript_dup", ".jsonl").toFile()
+        try {
+            tempFile.writeText(
+                listOf(
+                    """{"step_index":27,"type":"USER_INPUT","content":"<USER_REQUEST>First</USER_REQUEST>"}""",
+                    """{"step_index":27,"type":"PLANNER_RESPONSE","content":"Checking alpha"}""",
+                    """{"step_index":27,"type":"PLANNER_RESPONSE","content":"Checking beta","tool_calls":[{"name":"read_file","args":{"Path":"a.kt"}}]}""",
+                    """{"step_index":27,"type":"PLANNER_RESPONSE","content":"Finished gamma"}"""
+                ).joinToString("\n")
+            )
+
+            val parsed = ConversationManager.parseTranscriptMessages(tempFile)
+            val ids = parsed.map { it.id }
+            assertEquals("Expected all parsed message IDs to be unique, got $ids", ids.size, ids.distinct().size)
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    @Test
+    fun testClusterAdjacentToolsGuaranteesUniqueTimelineIds() {
+        val messages = listOf(
+            com.androidworkspace.model.ChatMessage.Agent(id = "agent-27", content = "First response"),
+            com.androidworkspace.model.ChatMessage.Agent(id = "agent-27", content = "Second response"),
+            com.androidworkspace.model.ChatMessage.User(id = "user-1", content = "Hello"),
+            com.androidworkspace.model.ChatMessage.User(id = "user-1", content = "Again")
+        )
+
+        val timeline = messages.clusterAdjacentTools()
+        val ids = timeline.map { it.id }
+        assertEquals(4, ids.size)
+        assertEquals("Expected all timeline item IDs to be unique, got $ids", ids.size, ids.distinct().size)
     }
 }

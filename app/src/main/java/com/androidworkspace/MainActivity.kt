@@ -132,6 +132,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        // Parse widget deep links before ViewModels initialize so cold-start workspace switches
+        // take effect before StreamJsonManager boots its initial session.
+        val isFromHistory = (intent?.flags ?: 0) and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !isFromHistory) {
+            com.androidworkspace.widget.WidgetDeepLinkRouter.enqueueFromIntent(intent)
+        }
+        val initialReq = com.androidworkspace.widget.WidgetDeepLinkRouter.pendingRequest.value
+        if (initialReq is com.androidworkspace.widget.WidgetRequest.SwitchWorkspace) {
+            AppSettings.getInstance(this).setActiveWorkspace(initialReq.path)
+            AppSettings.getInstance(this).setTargetConversation(null)
+        }
+
         // Start foreground execution service safely without crashing on Android 12+ background restrictions (BUG-017)
         try {
             AgySessionService.startService(this)
@@ -172,6 +184,12 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        com.androidworkspace.widget.WidgetDeepLinkRouter.enqueueFromIntent(intent)
     }
 }
 
@@ -294,6 +312,54 @@ fun MainAppScaffold(
     }
 
     val liveVoiceState by chatViewModel.liveVoiceState.collectAsState()
+    val pendingWidgetReq by com.androidworkspace.widget.WidgetDeepLinkRouter.pendingRequest.collectAsState()
+
+    LaunchedEffect(pendingWidgetReq) {
+        val req = pendingWidgetReq ?: return@LaunchedEffect
+        when (req) {
+            com.androidworkspace.widget.WidgetRequest.OpenChat -> {
+                selectedTabIndex = AppTab.CHAT.ordinal
+            }
+            com.androidworkspace.widget.WidgetRequest.NewChat -> {
+                selectedTabIndex = AppTab.CHAT.ordinal
+                chatViewModel.startNewChat()
+            }
+            com.androidworkspace.widget.WidgetRequest.OpenVoice -> {
+                selectedTabIndex = AppTab.CHAT.ordinal
+                chatViewModel.startLiveVoice()
+            }
+            com.androidworkspace.widget.WidgetRequest.OpenSwarm -> {
+                selectedTabIndex = AppTab.CHAT.ordinal
+                chatViewModel.requestOpenSwarmSheet()
+            }
+            com.androidworkspace.widget.WidgetRequest.StartSwarm -> {
+                selectedTabIndex = AppTab.CHAT.ordinal
+                chatViewModel.requestPrefillPrompt("/swarm ")
+            }
+            com.androidworkspace.widget.WidgetRequest.OpenUsage -> {
+                selectedTabIndex = AppTab.CHAT.ordinal
+                chatViewModel.openUsageSheet()
+            }
+            com.androidworkspace.widget.WidgetRequest.OpenWorkspaces -> {
+                selectedTabIndex = AppTab.WORKSPACES.ordinal
+                workspacesViewModel.refresh()
+            }
+            com.androidworkspace.widget.WidgetRequest.OpenTerminal -> {
+                selectedTabIndex = AppTab.TERMINAL.ordinal
+            }
+            com.androidworkspace.widget.WidgetRequest.OpenSetup -> {
+                selectedTabIndex = AppTab.SETTINGS.ordinal
+            }
+            is com.androidworkspace.widget.WidgetRequest.SwitchWorkspace -> {
+                selectedTabIndex = AppTab.CHAT.ordinal
+                if (appSettings.activeWorkspace.value != req.path) {
+                    appSettings.setTargetConversation(null)
+                    appSettings.setActiveWorkspace(req.path)
+                }
+            }
+        }
+        com.androidworkspace.widget.WidgetDeepLinkRouter.consume(req)
+    }
 
     val drawerWindowInsets = DrawerDefaults.windowInsets.union(
         WindowInsets.displayCutout.only(WindowInsetsSides.Start)

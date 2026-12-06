@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">Android WorkSpace</string>
+    <string name="widget_gemini_name">Gemini Quota &amp; Daily Tokens</string>
+    <string name="widget_gemini_desc">Gemini &amp; Hydrogen 5h/Weekly quota and daily token consumption</string>
+    <string name="widget_claude_name">Claude / GPT Quota &amp; Daily Tokens</string>
+    <string name="widget_claude_desc">Claude &amp; GPT 5h/Weekly quota and daily token consumption</string>
 </resources>

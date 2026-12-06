@@ -79,3 +79,17 @@
 -keep class com.androidworkspace.runtime.QuotaGroup { *; }
 -keep class com.androidworkspace.runtime.QuotaInfo { *; }
 -keep class com.androidworkspace.model.** { *; }
+
+# ------------------------------------------------------------------------------
+# 9. Jetpack Glance Home Screen Widgets
+# ------------------------------------------------------------------------------
+-keep class com.androidworkspace.widget.** { *; }
+-keep public class * extends androidx.glance.appwidget.GlanceAppWidget {
+    public <init>();
+}
+-keep class * implements androidx.glance.appwidget.action.ActionCallback {
+    public <init>();
+}
+-keepclassmembers class * extends androidx.glance.appwidget.protobuf.GeneratedMessageLite {
+    <fields>;
+}

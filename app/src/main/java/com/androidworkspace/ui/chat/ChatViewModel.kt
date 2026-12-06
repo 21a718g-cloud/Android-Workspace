@@ -149,6 +149,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val _showUsageSheet = MutableStateFlow(false)
     val showUsageSheet: StateFlow<Boolean> = _showUsageSheet.asStateFlow()
 
+    private val _openSwarmSheetEvent = MutableStateFlow(false)
+    val openSwarmSheetEvent: StateFlow<Boolean> = _openSwarmSheetEvent.asStateFlow()
+
+    private val _prefillPromptEvent = MutableStateFlow<String?>(null)
+    val prefillPromptEvent: StateFlow<String?> = _prefillPromptEvent.asStateFlow()
+
     private val _showDiffSheet = MutableStateFlow(false)
     val showDiffSheet: StateFlow<Boolean> = _showDiffSheet.asStateFlow()
 
@@ -405,6 +411,29 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissUsageSheet() {
         _showUsageSheet.value = false
+    }
+
+    fun openUsageSheet() {
+        _showUsageSheet.value = true
+        viewModelScope.launch {
+            dynamicModelRepo.refreshModelsAndQuota(forceRefresh = false)
+        }
+    }
+
+    fun requestOpenSwarmSheet() {
+        _openSwarmSheetEvent.value = true
+    }
+
+    fun consumeOpenSwarmSheet() {
+        _openSwarmSheetEvent.value = false
+    }
+
+    fun requestPrefillPrompt(text: String) {
+        _prefillPromptEvent.value = text
+    }
+
+    fun consumePrefillPrompt() {
+        _prefillPromptEvent.value = null
     }
 
     fun dismissDiffSheet() {

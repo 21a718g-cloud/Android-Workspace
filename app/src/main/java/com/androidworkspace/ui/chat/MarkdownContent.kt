@@ -1195,9 +1195,11 @@ private fun CodeBlockCard(
         tonalElevation = 2.dp
     ) {
         Column(
-            modifier = Modifier.animateContentSize(
-                animationSpec = AgyMotion.cardMorphIntSize()
-            )
+            modifier = if (isStreaming) {
+                Modifier
+            } else {
+                Modifier.animateContentSize(animationSpec = AgyMotion.cardMorphIntSize())
+            }
         ) {
             Row(
                 modifier = Modifier

@@ -373,6 +373,17 @@ fun List<ChatMessage>.clusterAdjacentTools(): List<TimelineItem> {
     if (isEmpty()) return emptyList()
     val rawTimeline = mutableListOf<TimelineItem>()
     val currentToolBatch = mutableListOf<ToolCall>()
+    val seenIds = HashSet<String>()
+
+    fun uniqueTimelineId(baseId: String): String {
+        if (seenIds.add(baseId)) return baseId
+        var suffix = 2
+        while (true) {
+            val candidate = "$baseId#$suffix"
+            if (seenIds.add(candidate)) return candidate
+            suffix++
+        }
+    }
 
     fun flushTools() {
         if (currentToolBatch.isNotEmpty()) {
@@ -380,7 +391,7 @@ fun List<ChatMessage>.clusterAdjacentTools(): List<TimelineItem> {
             val isExecuting = tools.any { it.isExecuting }
             val totalDuration = tools.sumOf { it.durationSeconds }
             val errorCount = tools.count { it.isError }
-            val clusterId = tools.firstOrNull()?.id ?: UUID.randomUUID().toString()
+            val clusterId = uniqueTimelineId(tools.firstOrNull()?.id ?: UUID.randomUUID().toString())
             rawTimeline.add(
                 TimelineItem.ActionStepperItem(
                     cluster = ToolCluster(
@@ -416,19 +427,23 @@ fun List<ChatMessage>.clusterAdjacentTools(): List<TimelineItem> {
             }
             is ChatMessage.User -> {
                 flushTools()
-                rawTimeline.add(TimelineItem.UserItem(msg))
+                val uid = uniqueTimelineId(msg.id)
+                rawTimeline.add(TimelineItem.UserItem(if (uid == msg.id) msg else msg.copy(id = uid)))
             }
             is ChatMessage.Agent -> {
                 flushTools()
-                rawTimeline.add(TimelineItem.AgentItem(msg))
+                val uid = uniqueTimelineId(msg.id)
+                rawTimeline.add(TimelineItem.AgentItem(if (uid == msg.id) msg else msg.copy(id = uid)))
             }
             is ChatMessage.SystemNotice -> {
                 flushTools()
-                rawTimeline.add(TimelineItem.NoticeItem(msg))
+                val uid = uniqueTimelineId(msg.id)
+                rawTimeline.add(TimelineItem.NoticeItem(if (uid == msg.id) msg else msg.copy(id = uid)))
             }
             is ChatMessage.Btw -> {
                 flushTools()
-                rawTimeline.add(TimelineItem.BtwItem(msg))
+                val uid = uniqueTimelineId(msg.id)
+                rawTimeline.add(TimelineItem.BtwItem(if (uid == msg.id) msg else msg.copy(id = uid)))
             }
         }
     }
