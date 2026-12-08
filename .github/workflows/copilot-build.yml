@@ -8,11 +8,14 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Apply overlay
         run: |
-          for z in *overlay*.zip; do [ -f "$z" ] && unzip -o "$z"; done; true
+          for z in *overlay.zip; do [ -f "$z" ] && unzip -oq "$z"; done
+          for z in *overlay-velvet.zip; do [ -f "$z" ] && unzip -oq "$z"; done
+          true
       - name: Swap
         run: |
           sudo fallocate -l 4G /swapfile || true
@@ -21,6 +24,32 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Export VelvetVoice (small + mini) to ONNX
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install pocket-tts==4.0.1 onnx onnxruntime safetensors sentencepiece huggingface_hub numpy scipy
+          export PYTHONPATH=$PWD/export
+          python - <<'PY'
+          from huggingface_hub import hf_hub_download
+          for n in ("small", "mini"):
+              hf_hub_download("YatharthS/VelvetVoice", f"tts_backbone/velvet_{n}.pt", revision="776dc09", local_dir="hf")
+          PY
+          for n in small mini; do
+            python export/export_velvet_onnx.py --bundle hf/tts_backbone/velvet_$n.pt --out onnx_$n --name velvet_$n
+            python export/make_voice_embeddings.py onnx_$n
+          done
+          mkdir -p app/src/main/assets/model app/src/main/assets/model-mini
+          for p in "small model" "mini model-mini"; do
+            set -- $p
+            for f in flow_lm_main.onnx flow_lm_flow.onnx mimi_decoder.onnx text_conditioner.onnx tokenizer.model bos_before_voice.npy bundle.json; do
+              cp onnx_$1/$f app/src/main/assets/$2/
+            done
+            cp -r onnx_$1/embeddings app/src/main/assets/$2/embeddings
+          done
+          du -sh app/src/main/assets/*
       - name: Stage native binaries
         run: |
           chmod +x scripts/fetch-binaries.sh
@@ -37,4 +66,4 @@ jobs:
           cp "$APK" copilot-workspace.apk
           sha256sum copilot-workspace.apk > copilot-workspace.apk.sha256
           TAG="copilot-test-${{ github.run_number }}"
-          gh release create "$TAG" copilot-workspace.apk copilot-workspace.apk.sha256 --prerelease --title "Copilot WorkSpace test build $TAG" --notes "Debug-signed test build. Copilot CLI engine replaces Antigravity. Untested on device."
+          gh release create "$TAG" copilot-workspace.apk copilot-workspace.apk.sha256 --prerelease --title "Copilot WorkSpace test build $TAG" --notes "Debug-signed test build. Copilot CLI engine replaces Antigravity; replies spoken by bundled VelvetVoice (small+mini). Untested on device."
